@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>晨间播报</title>
+<style>
+  :root{--accent:#e67e22;--bg:#fff8f0;--card:#fff;--text:#222;--muted:#888;--border:#f0dcc8}
+  @media (prefers-color-scheme:dark){:root{--bg:#1a1512;--card:#26201b;--text:#eee;--muted:#aaa;--border:#453a30}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:20px 16px 8px;max-width:760px;margin:0 auto}
+  h1{margin:0;font-size:26px}
+  .sub{color:var(--muted);font-size:13px;margin-top:4px}
+  .tabs{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;max-width:760px;margin:0 auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:0 0 auto;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:7px 16px;font-size:15px;cursor:pointer}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+  main{max-width:760px;margin:0 auto;padding:4px 16px 40px}
+  .body{white-space:pre-wrap;line-height:1.75;font-size:16px;word-break:break-word}
+  .body a,.detail a{color:var(--accent)}
+  .entry{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:10px 0;cursor:pointer}
+  .entry.open{border-color:var(--accent)}
+  .entry h3{margin:0;font-size:17px;line-height:1.5}
+  .entry .arrow{color:var(--accent);margin-right:6px}
+  .detail{display:none;margin-top:10px;line-height:1.75;font-size:15px;white-space:pre-wrap;word-break:break-word}
+  .entry.open .detail{display:block}
+  .src{display:inline-block;margin-top:8px;color:var(--accent)}
+  table{width:100%;border-collapse:collapse;background:var(--card);font-size:15px}
+  th{background:var(--accent);color:#fff;padding:10px 8px;text-align:left}
+  td{padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:top;white-space:pre-wrap;line-height:1.6}
+  tr:nth-child(even) td{background:rgba(230,126,34,.06)}
+  td:first-child{font-weight:700;white-space:nowrap}
+  .note{color:var(--muted);font-size:13px;margin-top:10px;line-height:1.6}
+  .nav{display:flex;justify-content:space-between;max-width:760px;margin:0 auto;padding:0 16px}
+  .nav button{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:14px}
+  .nav button:disabled{opacity:.35}
+</style>
+</head>
+<body>
+<header>
+  <h1>☀️ 晨间播报</h1>
+  <div class="sub" id="meta">加载中…</div>
+</header>
+<div class="nav">
+  <button id="prev">← 上一天</button>
+  <button id="next">下一天 →</button>
+</div>
+<nav class="tabs" id="tabs"></nav>
+<main id="main"><div class="body">正在获取简报…</div></main>
+<script>
+let data=null, idx=0, tab='全部';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const linkify=s=>esc(s).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
+async function load(){
+  const urls=['briefing.json','https://raw.githubusercontent.com/q787008338-lgtm/morning-briefing/main/briefing.json','https://ghproxy.net/https://raw.githubusercontent.com/q787008338-lgtm/morning-briefing/main/briefing.json'];
+  let best=null;
+  for(const u of urls){
+    try{
+      const r=await fetch(u+'?t='+Date.now());
+      if(!r.ok) continue;
+      const d=await r.json();
+      if(!best || (d.updated||'')>(best.updated||'')) best=d;
+    }catch(e){}
+  }
+  data=best;
+  if(!data||!data.items||!data.items.length){
+    document.getElementById('main').innerHTML='<div class="body">暂无简报，每天早上9点更新。</div>';
+    document.getElementById('meta').textContent='';
+    return;
+  }
+  render();
+}
+function render(){
+  const item=data.items[idx];
+  document.getElementById('meta').textContent=item.title+' · 更新于 '+(data.updated||'')+' · 共'+data.items.length+'期';
+  document.getElementById('prev').disabled=idx>=data.items.length-1;
+  document.getElementById('next').disabled=idx<=0;
+  const secs=item.sections||[];
+  const names=['全部',...secs.map(s=>s.title)];
+  if(!names.includes(tab)) tab='全部';
+  document.getElementById('tabs').innerHTML=names.map(n=>
+    `<button class="tab${n===tab?' active':''}" data-tab="${esc(n)}">${esc(n)}</button>`).join('');
+  document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render();});
+  const main=document.getElementById('main');
+  if(tab==='全部'){ main.innerHTML=`<div class="body">${linkify(item.body)}</div>`; return; }
+  const sec=secs.find(s=>s.title===tab);
+  if(!sec){ main.innerHTML=`<div class="body">${linkify(item.body)}</div>`; return; }
+  if(sec.table && sec.table.headers && sec.table.rows && sec.table.rows.length){
+    const t=sec.table;
+    main.innerHTML='<table><tr>'+t.headers.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr>'+
+      t.rows.map(r=>'<tr>'+t.headers.map((_,i)=>`<td>${esc(r[i]??'')}</td>`).join('')+'</tr>').join('')+
+      '</table>'+(t.note?`<div class="note">${linkify(t.note)}</div>`:'');
+    return;
+  }
+  if(sec.entries && sec.entries.length){
+    main.innerHTML=sec.entries.map((e,i)=>`
+      <div class="entry" data-i="${i}">
+        <h3><span class="arrow">▸</span>${i+1}. ${esc(e.title)}</h3>
+        <div class="detail">${linkify(e.detail||'')}${e.url?`<br><a class="src" href="${esc(e.url)}" target="_blank" rel="noopener">查看原文 ↗</a>`:''}</div>
+      </div>`).join('');
+    main.querySelectorAll('.entry').forEach(el=>el.onclick=ev=>{
+      if(ev.target.tagName==='A') return;
+      el.classList.toggle('open');
+      el.querySelector('.arrow').textContent=el.classList.contains('open')?'▾':'▸';
+    });
+    return;
+  }
+  main.innerHTML=`<div class="body">${linkify(sec.body||'')}</div>`;
+}
+document.getElementById('prev').onclick=()=>{if(idx<data.items.length-1){idx++;tab='全部';render();}};
+document.getElementById('next').onclick=()=>{if(idx>0){idx--;tab='全部';render();}};
+load();
+</script>
+</body>
+</html>
